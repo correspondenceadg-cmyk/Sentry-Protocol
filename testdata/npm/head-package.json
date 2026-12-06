@@ -1,0 +1,13 @@
+{
+  "name": "fixture-app",
+  "dependencies": {
+    "left-pad": "^1.3.0",
+    "express": "^4.19.0",
+    "lodahs": "^4.17.21",
+    "reqeusts": "^2.31.0"
+  },
+  "devDependencies": {
+    "vitest": "^1.0.0",
+    "definitely-a-real-package": "^1.0.0"
+  }
+}

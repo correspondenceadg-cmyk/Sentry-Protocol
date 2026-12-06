@@ -1,0 +1,4 @@
+/guard
+/dist
+*.test
+.DS_Store
