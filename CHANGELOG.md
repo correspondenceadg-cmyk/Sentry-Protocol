@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.2
+
+- Moved the npm fixtures to internal/manifest/testdata. Go runs tests
+  with the working directory set to the package, so root-level
+  testdata was never reachable.
+
 ## v0.1.1
 
 - README rewritten; earlier copies were truncated by an interrupted paste.
