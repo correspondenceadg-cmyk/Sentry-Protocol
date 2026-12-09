@@ -1,0 +1,100 @@
+package guard
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/correspondenceadg-cmyk/Sentry-Protocol/internal/manifest"
+	"github.com/correspondenceadg-cmyk/Sentry-Protocol/internal/registry"
+	"github.com/correspondenceadg-cmyk/Sentry-Protocol/internal/report"
+	"github.com/correspondenceadg-cmyk/Sentry-Protocol/internal/score"
+)
+
+type Fetcher interface {
+	Package(ctx context.Context, name string) (registry.Package, error)
+	WeeklyDownloads(ctx context.Context, name string) (int64, error)
+}
+
+type Options struct {
+	Fetcher      Fetcher
+	Base         *manifest.Manifest
+	Head         *manifest.Manifest
+	AgeDays      int
+	MinDownloads int64
+	Now          time.Time
+}
+
+type Result struct {
+	Verdict  score.Verdict
+	Rows     []report.Row
+	Warnings []string
+}
+
+func Audit(ctx context.Context, o Options) Result {
+	if o.Fetcher == nil || o.Head == nil {
+		return Result{Verdict: score.Pass}
+	}
+	if o.Now.IsZero() {
+		o.Now = time.Now()
+	}
+	if o.AgeDays <= 0 {
+		o.AgeDays = 30
+	}
+	var sigs []score.Signal
+	var rows []report.Row
+	var warns []string
+
+	for _, c := range manifest.Diff(o.Base, o.Head) {
+		if !c.Resolvable {
+			warns = append(warns, fmt.Sprintf("%s skipped: %s", c.Name, c.SkipReason))
+			continue
+		}
+		op := string(c.Op)
+
+		pkg, err := o.Fetcher.Package(ctx, c.Name)
+		switch {
+		case err == registry.ErrInvalidName:
+			warns = append(warns, fmt.Sprintf("%s skipped: invalid name", c.Name))
+			continue
+		case err == registry.ErrNotFound:
+			s := score.Signal{Code: "EXISTS", Severity: score.SeverityCritical, Evidence: "package not found in the npm registry"}
+			sigs = append(sigs, s)
+			rows = append(rows, report.Row{Package: c.Name, Change: op, Severity: s.Severity.String(), Signal: s.Code, Evidence: s.Evidence})
+			continue
+		case err != nil:
+			warns = append(warns, fmt.Sprintf("%s skipped: registry error: %v", c.Name, err))
+			continue
+		}
+
+		if !pkg.Created.IsZero() && o.Now.Sub(pkg.Created) < time.Duration(o.AgeDays)*24*time.Hour {
+			s := score.Signal{Code: "AGE", Severity: score.SeverityHigh, Evidence: fmt.Sprintf("first published %s", pkg.Created.Format("2006-01-02"))}
+			sigs = append(sigs, s)
+			rows = append(rows, report.Row{Package: c.Name, Change: op, Severity: s.Severity.String(), Signal: s.Code, Evidence: s.Evidence})
+		}
+
+		if pkg.Repository == "" {
+			s := score.Signal{Code: "NO_SOURCE", Severity: score.SeverityLow, Evidence: "no repository link in package metadata"}
+			sigs = append(sigs, s)
+			rows = append(rows, report.Row{Package: c.Name, Change: op, Severity: s.Severity.String(), Signal: s.Code, Evidence: s.Evidence})
+		}
+
+		dl, dlErr := o.Fetcher.WeeklyDownloads(ctx, c.Name)
+		if dlErr == nil && dl < o.MinDownloads {
+			s := score.Signal{Code: "LOW_ADOPTION", Severity: score.SeverityMedium, Evidence: fmt.Sprintf("%d weekly downloads", dl)}
+			sigs = append(sigs, s)
+			rows = append(rows, report.Row{Package: c.Name, Change: op, Severity: s.Severity.String(), Signal: s.Code, Evidence: s.Evidence})
+		}
+		if dlErr != nil {
+			warns = append(warns, fmt.Sprintf("%s downloads unavailable: %v", c.Name, dlErr))
+		}
+		if len(pkg.Scripts) > 0 && (dlErr != nil || dl < o.MinDownloads) {
+			s := score.Signal{Code: "INSTALL_SCRIPT", Severity: score.SeverityMedium, Evidence: fmt.Sprintf("install scripts: %s", strings.Join(pkg.Scripts, ", "))}
+			sigs = append(sigs, s)
+			rows = append(rows, report.Row{Package: c.Name, Change: op, Severity: s.Severity.String(), Signal: s.Code, Evidence: s.Evidence})
+		}
+	}
+
+	return Result{Verdict: score.VerdictFor(sigs), Rows: rows, Warnings: warns}
+}

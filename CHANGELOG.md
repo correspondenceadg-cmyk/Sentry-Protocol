@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.0
+
+- internal/guard: audit pipeline wiring diff, registry, score, report.
+- cmd/guard audit: reads base and head package.json, prints Markdown.
+- Fail-open: registry and downloads errors become warnings, never failures.
+
 ## v0.3.1
 
 - Security: package names are validated before any HTTP request.
