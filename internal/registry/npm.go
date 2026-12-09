@@ -76,6 +76,10 @@ func (c *Client) get(ctx context.Context, url string, out any) error {
 
 // WeeklyDownloads("left-pad") -> 3000000, nil
 func (c *Client) WeeklyDownloads(ctx context.Context, name string) (int64, error) {
+	if !ValidName(name) {
+		return 0, ErrInvalidName
+	}
+
 	var doc struct {
 		Downloads int64 `json:"downloads"`
 	}
@@ -96,6 +100,10 @@ type Package struct {
 }
 
 func (c *Client) Package(ctx context.Context, name string) (Package, error) {
+	if !ValidName(name) {
+		return Package{}, ErrInvalidName
+	}
+
 	var doc struct {
 		Name     string            `json:"name"`
 		DistTags map[string]string `json:"dist-tags"`

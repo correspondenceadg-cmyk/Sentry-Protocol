@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.3.1
+
+- Security: package names are validated before any HTTP request.
+- Security: pushes use GIT_ASKPASS so the token never appears in argv.
+
 ## v0.3.0
 
 - internal/score: severity-weighted verdicts PASS, WARN, FAIL.
