@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.3.0
+
+- internal/score: severity-weighted verdicts PASS, WARN, FAIL.
+- internal/report: marker-tagged Markdown PR comment.
+
 ## v0.2.0
 
 - internal/registry: npm package metadata and weekly downloads.
