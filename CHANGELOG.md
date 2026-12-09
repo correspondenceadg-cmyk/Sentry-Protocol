@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.0
+
+- internal/registry: npm package metadata and weekly downloads.
+- 404 maps to ErrNotFound; 429 and 5xx retry three times with backoff.
+- Tests run against httptest, so nothing touches the network.
+
 ## v0.1.2
 
 - Moved the npm fixtures to internal/manifest/testdata. Go runs tests
