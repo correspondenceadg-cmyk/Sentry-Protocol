@@ -11,6 +11,5 @@ Free forever: every local signal nonexistent package, brand-new package,
 lookalike name, low adoption, publisher change, install script, and missing source is free on public and private repos. Only live threat-feed freshness and
 org-wide policy are paid.
 
-Install instructions land with v0.2.0, the first release that ships an Action.
 
 Apache-2.0. See BRAND.md for the name rules.
