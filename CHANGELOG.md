@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.7.1
+
+- README: install block, signal list, config example, limits, badge.
+- action.yml: branding icon and color for the Marketplace listing.
+
 ## v0.7.0
 
 - internal/config: JSON config with failOn, ageDays, downloads floor,

@@ -2,6 +2,10 @@ name: Sentry Protocol - SlopSquat Guard
 description: Audit new dependencies in a pull request for hallucinated and lookalike package names.
 author: Sentry Protocol Solutions
 
+branding:
+  icon: shield
+  color: purple
+
 inputs:
   fail-on:
     description: Block the PR on findings at or above this severity. none, high, or critical.
