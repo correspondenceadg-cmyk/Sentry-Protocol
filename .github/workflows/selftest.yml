@@ -1,0 +1,21 @@
+name: selftest
+
+on:
+  pull_request:
+    paths:
+      - 'fixtures/**'
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: correspondenceadg-cmyk/Sentry-Protocol@v0.5.0
+        with:
+          package-json: fixtures/package.json
+          version: 0.5.0
+          fail-on: none

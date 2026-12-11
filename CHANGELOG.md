@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.6.0
+
+- Selftest: fixture package.json plus a workflow that runs the Action
+  on a pull request and comments on a known-hallucinated dependency.
+
 ## v0.5.0
 
 - cmd/guard audit: --fail-on none|high|critical with blocking exit code.

@@ -1,0 +1,6 @@
+{
+  "name": "selftest-fixture",
+  "dependencies": {
+    "left-pad": "^1.3.0"
+  }
+}
