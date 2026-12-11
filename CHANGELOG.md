@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.8.2
+
+- internal/manifest: go.mod parser (require blocks and single-line).
+- internal/registry: Go proxy client with uppercase module escaping.
+- guard: Go branch emits EXISTS and AGE.
+
 ## v0.8.1
 
 - internal/registry: PyPI client, 404 maps to ErrNotFound.

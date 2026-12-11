@@ -21,9 +21,14 @@ type PypiFetcher interface {
 	PypiPackage(ctx context.Context, name string) (registry.PypiPackage, error)
 }
 
+type GoFetcher interface {
+	GoModule(ctx context.Context, name string) (registry.GoModule, error)
+}
+
 type Options struct {
 	Fetcher      Fetcher
 	Pypi         PypiFetcher
+	Go           GoFetcher
 	Base         *manifest.Manifest
 	Head         *manifest.Manifest
 	AgeDays      int
@@ -40,7 +45,7 @@ type Result struct {
 }
 
 func Audit(ctx context.Context, o Options) Result {
-	if o.Head == nil || (o.Fetcher == nil && o.Pypi == nil) {
+	if o.Head == nil || (o.Fetcher == nil && o.Pypi == nil && o.Go == nil) {
 		return Result{Verdict: score.Pass}
 	}
 	if o.Now.IsZero() {
@@ -66,6 +71,10 @@ func Audit(ctx context.Context, o Options) Result {
 
 		if c.Ecosystem == manifest.Pypi {
 			auditPypiDep(ctx, c, o, &sigs, &rows, &warns)
+			continue
+		}
+		if c.Ecosystem == manifest.Go {
+			auditGoDep(ctx, c, o, &sigs, &rows, &warns)
 			continue
 		}
 
@@ -159,6 +168,32 @@ func auditPypiDep(ctx context.Context, c manifest.Change, o Options, sigs *[]sco
 	}
 	if pkg.Repository == "" {
 		s := score.Signal{Code: "NO_SOURCE", Severity: score.SeverityLow, Evidence: "no repository link on PyPI"}
+		*sigs = append(*sigs, s)
+		*rows = append(*rows, report.Row{Package: c.Name, Change: string(c.Op), Severity: s.Severity.String(), Signal: s.Code, Evidence: s.Evidence})
+	}
+}
+
+func auditGoDep(ctx context.Context, c manifest.Change, o Options, sigs *[]score.Signal, rows *[]report.Row, warns *[]string) {
+	if o.Go == nil {
+		*warns = append(*warns, fmt.Sprintf("%s skipped: no Go fetcher", c.Name))
+		return
+	}
+	mod, err := o.Go.GoModule(ctx, c.Name)
+	switch {
+	case err == registry.ErrInvalidName:
+		*warns = append(*warns, fmt.Sprintf("%s skipped: invalid module path", c.Name))
+		return
+	case err == registry.ErrNotFound:
+		s := score.Signal{Code: "EXISTS", Severity: score.SeverityCritical, Evidence: "module not found in the Go proxy"}
+		*sigs = append(*sigs, s)
+		*rows = append(*rows, report.Row{Package: c.Name, Change: string(c.Op), Severity: s.Severity.String(), Signal: s.Code, Evidence: s.Evidence})
+		return
+	case err != nil:
+		*warns = append(*warns, fmt.Sprintf("%s skipped: go proxy error: %v", c.Name, err))
+		return
+	}
+	if !mod.Created.IsZero() && o.Now.Sub(mod.Created) < time.Duration(o.AgeDays)*24*time.Hour {
+		s := score.Signal{Code: "AGE", Severity: score.SeverityHigh, Evidence: fmt.Sprintf("first released %s", mod.Created.Format("2006-01-02"))}
 		*sigs = append(*sigs, s)
 		*rows = append(*rows, report.Row{Package: c.Name, Change: string(c.Op), Severity: s.Severity.String(), Signal: s.Code, Evidence: s.Evidence})
 	}

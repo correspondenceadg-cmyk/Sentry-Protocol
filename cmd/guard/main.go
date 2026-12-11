@@ -99,9 +99,12 @@ func runAudit(args []string) error {
 		Ignore:       ignores,
 	}
 	rc := registry.New()
-	if hm != nil && hm.Ecosystem == manifest.Pypi {
+	switch {
+	case hm != nil && hm.Ecosystem == manifest.Pypi:
 		opts.Pypi = rc
-	} else {
+	case hm != nil && hm.Ecosystem == manifest.Go:
+		opts.Go = rc
+	default:
 		opts.Fetcher = rc
 	}
 	res := guard.Audit(context.Background(), opts)
@@ -135,6 +138,8 @@ func parseManifest(path string) (*manifest.Manifest, error) {
 	switch {
 	case base == "pyproject.toml":
 		return manifest.ParsePyprojectToml(f, path)
+	case base == "go.mod":
+		return manifest.ParseGoMod(f, path)
 	case strings.HasPrefix(base, "requirements") && strings.HasSuffix(base, ".txt"):
 		return manifest.ParseRequirementsTxt(f, path)
 	default:

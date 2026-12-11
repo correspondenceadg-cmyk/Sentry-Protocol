@@ -18,6 +18,7 @@ type Client struct {
 	Registry  string
 	Downloads string
 	Pypi      string
+	GoProxy   string
 	UserAgent string
 }
 
@@ -27,6 +28,7 @@ func New() *Client {
 		Registry:  "https://registry.npmjs.org",
 		Downloads: "https://api.npmjs.org/downloads/point/last-week",
 		Pypi:      "https://pypi.org/pypi",
+		GoProxy:   "https://proxy.golang.org",
 		UserAgent: "sentry-protocol-guard",
 	}
 }
