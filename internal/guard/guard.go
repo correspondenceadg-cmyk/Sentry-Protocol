@@ -23,6 +23,7 @@ type Options struct {
 	Head         *manifest.Manifest
 	AgeDays      int
 	MinDownloads int64
+	Ignore       []string
 	Now          time.Time
 }
 
@@ -50,6 +51,10 @@ func Audit(ctx context.Context, o Options) Result {
 	for _, c := range manifest.Diff(o.Base, o.Head) {
 		if !c.Resolvable {
 			warns = append(warns, fmt.Sprintf("%s skipped: %s", c.Name, c.SkipReason))
+			continue
+		}
+		if ignored(c.Name, o.Ignore) {
+			warns = append(warns, fmt.Sprintf("%s skipped: ignored", c.Name))
 			continue
 		}
 		op := string(c.Op)
@@ -104,4 +109,16 @@ func Audit(ctx context.Context, o Options) Result {
 		}
 	}
 	return Result{Verdict: score.VerdictFor(sigs), MaxSeverity: maxSev, Rows: rows, Warnings: warns}
+}
+
+func ignored(name string, patterns []string) bool {
+	for _, p := range patterns {
+		if strings.HasSuffix(p, "*") && strings.HasPrefix(name, strings.TrimSuffix(p, "*")) {
+			return true
+		}
+		if name == p {
+			return true
+		}
+	}
+	return false
 }

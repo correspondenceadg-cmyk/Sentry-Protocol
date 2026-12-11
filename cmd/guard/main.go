@@ -8,6 +8,7 @@ import (
 	"runtime"
 
 	"github.com/correspondenceadg-cmyk/Sentry-Protocol/internal/guard"
+	"github.com/correspondenceadg-cmyk/Sentry-Protocol/internal/config"
 	"github.com/correspondenceadg-cmyk/Sentry-Protocol/internal/manifest"
 	"github.com/correspondenceadg-cmyk/Sentry-Protocol/internal/registry"
 	"github.com/correspondenceadg-cmyk/Sentry-Protocol/internal/report"
@@ -45,9 +46,29 @@ func runAudit(args []string) error {
 	ageDays := fs.Int("age-days", 30, "age threshold in days")
 	minDownloads := fs.Int64("min-downloads", 1000, "weekly download floor")
 	failOn := fs.String("fail-on", "none", "none, high, or critical")
+	configPath := fs.String("config", ".slopsquat.json", "config file path")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+
+	cfg := config.Default()
+	if _, err := os.Stat(*configPath); err == nil {
+		if c, err := config.Load(*configPath); err != nil {
+			fmt.Fprintln(os.Stderr, "guard audit: config:", err)
+		} else {
+			cfg = c
+		}
+	}
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "fail-on":
+			cfg.FailOn = *failOn
+		case "age-days":
+			cfg.AgeDays = *ageDays
+		case "min-downloads":
+			cfg.MinWeeklyDownloads = *minDownloads
+		}
+	})
 
 	var bm *manifest.Manifest
 	if *base != "" {
@@ -74,18 +95,23 @@ func runAudit(args []string) error {
 		return err
 	}
 
+	var ignores []string
+	for _, ig := range cfg.Ignore {
+		ignores = append(ignores, ig.Name)
+	}
 	res := guard.Audit(context.Background(), guard.Options{
 		Fetcher:      registry.New(),
 		Base:         bm,
 		Head:         hm,
-		AgeDays:      *ageDays,
-		MinDownloads: *minDownloads,
+		AgeDays:      cfg.AgeDays,
+		MinDownloads: cfg.MinWeeklyDownloads,
+		Ignore:       ignores,
 	})
 	for _, w := range res.Warnings {
 		fmt.Fprintln(os.Stderr, "guard audit: warning:", w)
 	}
 	fmt.Print(report.Comment(res.Verdict, res.Rows))
-	if shouldBlock(*failOn, res.MaxSeverity) {
+	if shouldBlock(cfg.FailOn, res.MaxSeverity) {
 		os.Exit(1)
 	}
 	return nil

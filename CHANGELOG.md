@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.7.0
+
+- internal/config: JSON config with failOn, ageDays, downloads floor,
+  and an ignore list. Unknown keys and bad values are rejected.
+- cmd/guard audit: reads .slopsquat.json; explicit flags override config.
+- action.yml: fail-on input empty by default, so the repo config wins.
+
 ## v0.6.0
 
 - Selftest: fixture package.json plus a workflow that runs the Action

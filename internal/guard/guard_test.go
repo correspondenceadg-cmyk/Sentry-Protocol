@@ -81,3 +81,11 @@ func TestAuditLowAdoption(t *testing.T) {
 		t.Fatalf("verdict = %s, want WARN", res.Verdict)
 	}
 }
+
+func TestAuditIgnore(t *testing.T) {
+	f := fakeFetcher{pkgErr: registry.ErrNotFound}
+	res := Audit(context.Background(), Options{Fetcher: f, Head: headManifest(), Ignore: []string{"test-*"}, Now: time.Now()})
+	if res.Verdict != score.Pass {
+		t.Fatalf("verdict = %s, want PASS", res.Verdict)
+	}
+}

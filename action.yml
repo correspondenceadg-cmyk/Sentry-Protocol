@@ -5,7 +5,7 @@ author: Sentry Protocol Solutions
 inputs:
   fail-on:
     description: Block the PR on findings at or above this severity. none, high, or critical.
-    default: none
+    default: ''
   version:
     description: Release to download, e.g. 0.5.0. Empty means the latest release.
     default: ''
@@ -97,7 +97,10 @@ runs:
         FAIL_ON: ${{ inputs.fail-on }}
       run: |
         set -euo pipefail
-        args=(audit --head "$PACKAGE_JSON" --fail-on "$FAIL_ON")
+        args=(audit --head "$PACKAGE_JSON")
+        if [ -n "${FAIL_ON:-}" ]; then
+          args+=(--fail-on "$FAIL_ON")
+        fi
         if [ "${BASE_FOUND:-false}" = true ]; then
           args+=(--base "$BASE_PATH")
         fi
