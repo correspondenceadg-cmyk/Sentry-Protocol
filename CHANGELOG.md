@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.5.0
+
+- cmd/guard audit: --fail-on none|high|critical with blocking exit code.
+- action.yml: composite action, downloads and verifies the release binary.
+- release.yml: builds six targets and publishes checksummed release assets.
+
 ## v0.4.0
 
 - internal/guard: audit pipeline wiring diff, registry, score, report.

@@ -27,9 +27,10 @@ type Options struct {
 }
 
 type Result struct {
-	Verdict  score.Verdict
-	Rows     []report.Row
-	Warnings []string
+	Verdict     score.Verdict
+	MaxSeverity score.Severity
+	Rows        []report.Row
+	Warnings    []string
 }
 
 func Audit(ctx context.Context, o Options) Result {
@@ -96,5 +97,11 @@ func Audit(ctx context.Context, o Options) Result {
 		}
 	}
 
-	return Result{Verdict: score.VerdictFor(sigs), Rows: rows, Warnings: warns}
+	var maxSev score.Severity
+	for _, s := range sigs {
+		if s.Severity > maxSev {
+			maxSev = s.Severity
+		}
+	}
+	return Result{Verdict: score.VerdictFor(sigs), MaxSeverity: maxSev, Rows: rows, Warnings: warns}
 }

@@ -42,6 +42,9 @@ func TestAuditExists(t *testing.T) {
 	if len(res.Rows) == 0 || res.Rows[0].Signal != "EXISTS" {
 		t.Fatalf("rows = %+v", res.Rows)
 	}
+	if res.MaxSeverity != score.SeverityCritical {
+		t.Fatalf("MaxSeverity = %v", res.MaxSeverity)
+	}
 }
 
 func TestAuditAge(t *testing.T) {

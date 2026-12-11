@@ -1,0 +1,149 @@
+name: Sentry Protocol - SlopSquat Guard
+description: Audit new dependencies in a pull request for hallucinated and lookalike package names.
+author: Sentry Protocol Solutions
+
+inputs:
+  fail-on:
+    description: Block the PR on findings at or above this severity. none, high, or critical.
+    default: none
+  version:
+    description: Release to download, e.g. 0.5.0. Empty means the latest release.
+    default: ''
+  github-token:
+    description: Token for posting the PR comment. Defaults to github.token.
+    default: ''
+  package-json:
+    description: package.json to audit, relative to the repo root.
+    default: package.json
+
+outputs:
+  verdict:
+    description: PASS, WARN or FAIL.
+    value: ${{ steps.guard.outputs.verdict }}
+  findings:
+    description: Number of report rows.
+    value: ${{ steps.guard.outputs.findings }}
+
+runs:
+  using: composite
+  steps:
+    - id: setup
+      shell: bash
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+        ACTION_REPO: ${{ github.action_repository }}
+        RUNNER_OS: ${{ runner.os }}
+        RUNNER_ARCH: ${{ runner.arch }}
+      run: |
+        set -euo pipefail
+        repo="${ACTION_REPO:-correspondenceadg-cmyk/Sentry-Protocol}"
+        if [ -n "${INPUT_VERSION:-}" ]; then
+          tag="v${INPUT_VERSION#v}"
+        else
+          tag=$(curl -fsSL "https://api.github.com/repos/$repo/releases/latest" | python3 -c 'import json,sys;print(json.load(sys.stdin)["tag_name"])')
+        fi
+        ver="${tag#v}"
+        case "$RUNNER_OS" in
+          Linux) os=linux ;;
+          macOS) os=darwin ;;
+          Windows) os=windows ;;
+          *) echo "::error::unsupported runner os $RUNNER_OS"; exit 2 ;;
+        esac
+        case "$RUNNER_ARCH" in
+          X64) arch=amd64 ;;
+          ARM64) arch=arm64 ;;
+          *) echo "::error::unsupported runner arch $RUNNER_ARCH"; exit 2 ;;
+        esac
+        bin="guard"
+        [ "$os" = windows ] && bin="guard.exe"
+        asset="guard_${ver}_${os}_${arch}"
+        tmp="$RUNNER_TEMP/guard-dl"
+        mkdir -p "$tmp"
+        cd "$tmp"
+        curl -fsSL --retry 3 --retry-connrefused "https://github.com/$repo/releases/download/$tag/${asset}.tar.gz" -o "${asset}.tar.gz"
+        curl -fsSL --retry 3 "https://github.com/$repo/releases/download/$tag/guard_${ver}_checksums.txt" -o checksums.txt
+        grep " ${asset}.tar.gz" checksums.txt | sha256sum -c -
+        tar -xzf "${asset}.tar.gz"
+        mv "$bin" "$RUNNER_TEMP/guard"
+        chmod +x "$RUNNER_TEMP/guard"
+        echo "bin=$RUNNER_TEMP/guard" >> "$GITHUB_OUTPUT"
+    - id: base
+      if: github.event_name == 'pull_request'
+      shell: bash
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        PACKAGE_JSON: ${{ inputs.package-json }}
+      run: |
+        set -euo pipefail
+        out="$RUNNER_TEMP/base-package.json"
+        : > "$out"
+        found=false
+        if [ -n "${BASE_SHA:-}" ]; then
+          git fetch --depth=1 --no-tags origin "$BASE_SHA" >/dev/null 2>&1 || true
+          if git show "${BASE_SHA}:${PACKAGE_JSON}" > "$out" 2>/dev/null; then
+            found=true
+          fi
+        fi
+        [ "$found" = true ] || : > "$out"
+        { echo "path=$out"; echo "found=$found"; } >> "$GITHUB_OUTPUT"
+
+    - id: guard
+      shell: bash
+      env:
+        BIN: ${{ steps.setup.outputs.bin }}
+        BASE_PATH: ${{ steps.base.outputs.path }}
+        BASE_FOUND: ${{ steps.base.outputs.found }}
+        PACKAGE_JSON: ${{ inputs.package-json }}
+        FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        set -euo pipefail
+        args=(audit --head "$PACKAGE_JSON" --fail-on "$FAIL_ON")
+        if [ "${BASE_FOUND:-false}" = true ]; then
+          args+=(--base "$BASE_PATH")
+        fi
+        rc=0
+        "$BIN" "${args[@]}" > "$RUNNER_TEMP/comment.md" || rc=$?
+        verdict=$(grep -oE 'PASS|WARN|FAIL' "$RUNNER_TEMP/comment.md" | head -1)
+        findings=$(grep -c '^| ' "$RUNNER_TEMP/comment.md" || true)
+        { echo "rc=$rc"; echo "verdict=${verdict:-UNKNOWN}"; echo "findings=${findings:-0}"; } >> "$GITHUB_OUTPUT"
+    - shell: bash
+      run: |
+        if [ -s "$RUNNER_TEMP/comment.md" ]; then
+          cat "$RUNNER_TEMP/comment.md" >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+    - id: comment
+      if: github.event_name == 'pull_request'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token || github.token }}
+        REPO: ${{ github.repository }}
+        PR: ${{ github.event.pull_request.number }}
+        IS_FORK: ${{ github.event.pull_request.head.repo.fork }}
+      run: |
+        set -euo pipefail
+        body="$RUNNER_TEMP/comment.md"
+        [ -s "$body" ] || { echo "::notice::no report"; exit 0; }
+        if [ "${IS_FORK:-false}" = true ]; then
+          echo "::warning::Fork PR: token is read-only; the report is in this job's summary instead of a PR comment."
+          exit 0
+        fi
+        payload="$RUNNER_TEMP/payload.json"
+        python3 -c 'import json,sys;print(json.dumps({"body": sys.stdin.read()}))' < "$body" > "$payload"
+        id=$(gh api "repos/$REPO/issues/$PR/comments?per_page=100" --jq '[.[] | select(.body | contains("<!-- sentry-protocol-guard -->"))][0].id // empty' 2>/dev/null || true)
+        if [ -n "${id:-}" ]; then
+          gh api -X PATCH "repos/$REPO/issues/comments/$id" --input "$payload" >/dev/null || echo "::warning::could not update PR comment"
+        else
+          gh api -X POST "repos/$REPO/issues/$PR/comments" --input "$payload" >/dev/null || echo "::warning::could not post PR comment"
+        fi
+
+    - id: gate
+      shell: bash
+      env:
+        RC: ${{ steps.guard.outputs.rc }}
+      run: |
+        case "${RC:-0}" in
+          0) exit 0 ;;
+          1) exit 1 ;;
+          *) echo "::warning::guard exited ${RC}; failing open"; exit 0 ;;
+        esac

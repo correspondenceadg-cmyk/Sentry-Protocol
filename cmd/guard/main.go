@@ -11,6 +11,7 @@ import (
 	"github.com/correspondenceadg-cmyk/Sentry-Protocol/internal/manifest"
 	"github.com/correspondenceadg-cmyk/Sentry-Protocol/internal/registry"
 	"github.com/correspondenceadg-cmyk/Sentry-Protocol/internal/report"
+	"github.com/correspondenceadg-cmyk/Sentry-Protocol/internal/score"
 )
 
 var version = "dev"
@@ -43,6 +44,7 @@ func runAudit(args []string) error {
 	head := fs.String("head", "package.json", "head package.json path")
 	ageDays := fs.Int("age-days", 30, "age threshold in days")
 	minDownloads := fs.Int64("min-downloads", 1000, "weekly download floor")
+	failOn := fs.String("fail-on", "none", "none, high, or critical")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -83,7 +85,20 @@ func runAudit(args []string) error {
 		fmt.Fprintln(os.Stderr, "guard audit: warning:", w)
 	}
 	fmt.Print(report.Comment(res.Verdict, res.Rows))
+	if shouldBlock(*failOn, res.MaxSeverity) {
+		os.Exit(1)
+	}
 	return nil
+}
+
+func shouldBlock(failOn string, max score.Severity) bool {
+	switch failOn {
+	case "critical":
+		return max >= score.SeverityCritical
+	case "high":
+		return max >= score.SeverityHigh
+	}
+	return false
 }
 
 func usage() {
