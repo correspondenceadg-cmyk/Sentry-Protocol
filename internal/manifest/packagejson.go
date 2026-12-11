@@ -28,9 +28,10 @@ type Dep struct {
 }
 
 type Manifest struct {
-	Path string
-	Name string
-	Deps []Dep
+	Path      string
+	Name      string
+	Ecosystem Ecosystem
+	Deps      []Dep
 }
 
 func (m *Manifest) Get(name string, kind Kind) (Dep, bool) {
@@ -63,7 +64,7 @@ func ParsePackageJSON(r io.Reader, path string) (*Manifest, error) {
 		KindDev:      doc.DevDependencies,
 		KindPeer:     doc.PeerDependencies,
 	}
-	m := &Manifest{Path: path, Name: doc.Name}
+	m := &Manifest{Path: path, Name: doc.Name, Ecosystem: Npm}
 	for _, kind := range sections {
 		sect := bySect[kind]
 		names := make([]string, 0, len(sect))
@@ -147,8 +148,9 @@ const (
 
 type Change struct {
 	Dep
-	Op       Op
-	BaseSpec string
+	Op        Op
+	BaseSpec  string
+	Ecosystem Ecosystem
 }
 
 func Diff(base, head *Manifest) []Change {
@@ -170,9 +172,9 @@ func Diff(base, head *Manifest) []Change {
 		old, existed := prev[key{d.Name, d.Kind}]
 		switch {
 		case !existed:
-			out = append(out, Change{Dep: d, Op: OpAdded})
+			out = append(out, Change{Dep: d, Op: OpAdded, Ecosystem: head.Ecosystem})
 		case old != d.Spec:
-			out = append(out, Change{Dep: d, Op: OpChanged, BaseSpec: old})
+			out = append(out, Change{Dep: d, Op: OpChanged, BaseSpec: old, Ecosystem: head.Ecosystem})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {

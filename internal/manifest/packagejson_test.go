@@ -108,10 +108,10 @@ func TestDiff(t *testing.T) {
 
 	got := Diff(base, head)
 	want := []Change{
-		{Dep: Dep{Name: "definitely-a-real-package", Spec: "^1.0.0", Kind: KindDev, Resolvable: true}, Op: OpAdded},
-		{Dep: Dep{Name: "express", Spec: "^4.19.0", Kind: KindProd, Resolvable: true}, Op: OpChanged, BaseSpec: "4.18.2"},
-		{Dep: Dep{Name: "lodahs", Spec: "^4.17.21", Kind: KindProd, Resolvable: true}, Op: OpAdded},
-		{Dep: Dep{Name: "reqeusts", Spec: "^2.31.0", Kind: KindProd, Resolvable: true}, Op: OpAdded},
+		{Dep: Dep{Name: "definitely-a-real-package", Spec: "^1.0.0", Kind: KindDev, Resolvable: true}, Op: OpAdded, Ecosystem: Npm},
+		{Dep: Dep{Name: "express", Spec: "^4.19.0", Kind: KindProd, Resolvable: true}, Op: OpChanged, BaseSpec: "4.18.2", Ecosystem: Npm},
+		{Dep: Dep{Name: "lodahs", Spec: "^4.17.21", Kind: KindProd, Resolvable: true}, Op: OpAdded, Ecosystem: Npm},
+		{Dep: Dep{Name: "reqeusts", Spec: "^2.31.0", Kind: KindProd, Resolvable: true}, Op: OpAdded, Ecosystem: Npm},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("got %d changes, want %d: %+v", len(got), len(want), got)

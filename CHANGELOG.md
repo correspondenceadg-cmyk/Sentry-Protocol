@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.8.0
+
+- internal/manifest: requirements.txt and pyproject.toml parsers.
+- Manifest and Change carry an Ecosystem so PyPI deps flow through the diff.
+- G2: slopsquat-feed and slopsquat-feed-public repos created; Pages placeholder live.
+
 ## v0.7.1
 
 - README: install block, signal list, config example, limits, badge.
