@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.8.1
+
+- internal/registry: PyPI client, 404 maps to ErrNotFound.
+- guard: PyPI branch emits EXISTS, AGE and NO_SOURCE.
+- cmd/guard: picks the parser by manifest filename.
+
 ## v0.8.0
 
 - internal/manifest: requirements.txt and pyproject.toml parsers.

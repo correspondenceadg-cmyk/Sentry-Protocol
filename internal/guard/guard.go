@@ -17,8 +17,13 @@ type Fetcher interface {
 	WeeklyDownloads(ctx context.Context, name string) (int64, error)
 }
 
+type PypiFetcher interface {
+	PypiPackage(ctx context.Context, name string) (registry.PypiPackage, error)
+}
+
 type Options struct {
 	Fetcher      Fetcher
+	Pypi         PypiFetcher
 	Base         *manifest.Manifest
 	Head         *manifest.Manifest
 	AgeDays      int
@@ -35,7 +40,7 @@ type Result struct {
 }
 
 func Audit(ctx context.Context, o Options) Result {
-	if o.Fetcher == nil || o.Head == nil {
+	if o.Head == nil || (o.Fetcher == nil && o.Pypi == nil) {
 		return Result{Verdict: score.Pass}
 	}
 	if o.Now.IsZero() {
@@ -58,6 +63,11 @@ func Audit(ctx context.Context, o Options) Result {
 			continue
 		}
 		op := string(c.Op)
+
+		if c.Ecosystem == manifest.Pypi {
+			auditPypiDep(ctx, c, o, &sigs, &rows, &warns)
+			continue
+		}
 
 		pkg, err := o.Fetcher.Package(ctx, c.Name)
 		switch {
@@ -121,4 +131,35 @@ func ignored(name string, patterns []string) bool {
 		}
 	}
 	return false
+}
+
+func auditPypiDep(ctx context.Context, c manifest.Change, o Options, sigs *[]score.Signal, rows *[]report.Row, warns *[]string) {
+	if o.Pypi == nil {
+		*warns = append(*warns, fmt.Sprintf("%s skipped: no PyPI fetcher", c.Name))
+		return
+	}
+	pkg, err := o.Pypi.PypiPackage(ctx, c.Name)
+	switch {
+	case err == registry.ErrInvalidName:
+		*warns = append(*warns, fmt.Sprintf("%s skipped: invalid name", c.Name))
+		return
+	case err == registry.ErrNotFound:
+		s := score.Signal{Code: "EXISTS", Severity: score.SeverityCritical, Evidence: "package not found on PyPI"}
+		*sigs = append(*sigs, s)
+		*rows = append(*rows, report.Row{Package: c.Name, Change: string(c.Op), Severity: s.Severity.String(), Signal: s.Code, Evidence: s.Evidence})
+		return
+	case err != nil:
+		*warns = append(*warns, fmt.Sprintf("%s skipped: pypi error: %v", c.Name, err))
+		return
+	}
+	if !pkg.Created.IsZero() && o.Now.Sub(pkg.Created) < time.Duration(o.AgeDays)*24*time.Hour {
+		s := score.Signal{Code: "AGE", Severity: score.SeverityHigh, Evidence: fmt.Sprintf("first released %s", pkg.Created.Format("2006-01-02"))}
+		*sigs = append(*sigs, s)
+		*rows = append(*rows, report.Row{Package: c.Name, Change: string(c.Op), Severity: s.Severity.String(), Signal: s.Code, Evidence: s.Evidence})
+	}
+	if pkg.Repository == "" {
+		s := score.Signal{Code: "NO_SOURCE", Severity: score.SeverityLow, Evidence: "no repository link on PyPI"}
+		*sigs = append(*sigs, s)
+		*rows = append(*rows, report.Row{Package: c.Name, Change: string(c.Op), Severity: s.Severity.String(), Signal: s.Code, Evidence: s.Evidence})
+	}
 }

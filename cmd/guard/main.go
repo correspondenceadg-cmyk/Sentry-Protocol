@@ -5,7 +5,9 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/correspondenceadg-cmyk/Sentry-Protocol/internal/guard"
 	"github.com/correspondenceadg-cmyk/Sentry-Protocol/internal/config"
@@ -72,25 +74,15 @@ func runAudit(args []string) error {
 
 	var bm *manifest.Manifest
 	if *base != "" {
-		if f, err := os.Open(*base); err == nil {
-			m, perr := manifest.ParsePackageJSON(f, *base)
-			f.Close()
-			if perr == nil {
-				bm = m
-			} else {
-				fmt.Fprintln(os.Stderr, "guard audit: base:", perr)
-			}
-		} else if !os.IsNotExist(err) {
-			return err
+		m, perr := parseManifest(*base)
+		if perr == nil {
+			bm = m
+		} else if !os.IsNotExist(perr) {
+			fmt.Fprintln(os.Stderr, "guard audit: base:", perr)
 		}
 	}
 
-	f, err := os.Open(*head)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	hm, err := manifest.ParsePackageJSON(f, *head)
+	hm, err := parseManifest(*head)
 	if err != nil {
 		return err
 	}
@@ -99,14 +91,20 @@ func runAudit(args []string) error {
 	for _, ig := range cfg.Ignore {
 		ignores = append(ignores, ig.Name)
 	}
-	res := guard.Audit(context.Background(), guard.Options{
-		Fetcher:      registry.New(),
+	opts := guard.Options{
 		Base:         bm,
 		Head:         hm,
 		AgeDays:      cfg.AgeDays,
 		MinDownloads: cfg.MinWeeklyDownloads,
 		Ignore:       ignores,
-	})
+	}
+	rc := registry.New()
+	if hm != nil && hm.Ecosystem == manifest.Pypi {
+		opts.Pypi = rc
+	} else {
+		opts.Fetcher = rc
+	}
+	res := guard.Audit(context.Background(), opts)
 	for _, w := range res.Warnings {
 		fmt.Fprintln(os.Stderr, "guard audit: warning:", w)
 	}
@@ -125,6 +123,23 @@ func shouldBlock(failOn string, max score.Severity) bool {
 		return max >= score.SeverityHigh
 	}
 	return false
+}
+
+func parseManifest(path string) (*manifest.Manifest, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	base := filepath.Base(path)
+	switch {
+	case base == "pyproject.toml":
+		return manifest.ParsePyprojectToml(f, path)
+	case strings.HasPrefix(base, "requirements") && strings.HasSuffix(base, ".txt"):
+		return manifest.ParseRequirementsTxt(f, path)
+	default:
+		return manifest.ParsePackageJSON(f, path)
+	}
 }
 
 func usage() {

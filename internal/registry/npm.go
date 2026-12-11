@@ -17,6 +17,7 @@ type Client struct {
 	HTTP      *http.Client
 	Registry  string
 	Downloads string
+	Pypi      string
 	UserAgent string
 }
 
@@ -25,6 +26,7 @@ func New() *Client {
 		HTTP:      &http.Client{Timeout: 10 * time.Second},
 		Registry:  "https://registry.npmjs.org",
 		Downloads: "https://api.npmjs.org/downloads/point/last-week",
+		Pypi:      "https://pypi.org/pypi",
 		UserAgent: "sentry-protocol-guard",
 	}
 }

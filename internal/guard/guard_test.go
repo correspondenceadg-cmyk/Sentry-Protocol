@@ -89,3 +89,42 @@ func TestAuditIgnore(t *testing.T) {
 		t.Fatalf("verdict = %s, want PASS", res.Verdict)
 	}
 }
+
+type fakePypi struct {
+	pkg registry.PypiPackage
+	err error
+}
+
+func (f fakePypi) PypiPackage(ctx context.Context, name string) (registry.PypiPackage, error) {
+	return f.pkg, f.err
+}
+
+func pypiHead() *manifest.Manifest {
+	return &manifest.Manifest{
+		Path:      "requirements.txt",
+		Ecosystem: manifest.Pypi,
+		Deps:      []manifest.Dep{{Name: "flask", Spec: ">=2.0", Kind: manifest.KindRequirements, Resolvable: true}},
+	}
+}
+
+func TestAuditPypiNotFound(t *testing.T) {
+	f := fakePypi{err: registry.ErrNotFound}
+	res := Audit(context.Background(), Options{Pypi: f, Head: pypiHead(), Now: time.Now()})
+	if res.Verdict != score.Fail {
+		t.Fatalf("verdict = %s, want FAIL", res.Verdict)
+	}
+	if len(res.Rows) == 0 || res.Rows[0].Signal != "EXISTS" {
+		t.Fatalf("rows = %+v", res.Rows)
+	}
+}
+
+func TestAuditPypiFailOpen(t *testing.T) {
+	f := fakePypi{err: errors.New("pypi down")}
+	res := Audit(context.Background(), Options{Pypi: f, Head: pypiHead(), Now: time.Now()})
+	if res.Verdict != score.Pass {
+		t.Fatalf("verdict = %s, want PASS", res.Verdict)
+	}
+	if len(res.Warnings) == 0 {
+		t.Fatal("want a warning")
+	}
+}
