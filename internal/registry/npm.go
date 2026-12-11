@@ -19,6 +19,7 @@ type Client struct {
 	Downloads string
 	Pypi      string
 	GoProxy   string
+	Maven     string
 	UserAgent string
 }
 
@@ -29,6 +30,7 @@ func New() *Client {
 		Downloads: "https://api.npmjs.org/downloads/point/last-week",
 		Pypi:      "https://pypi.org/pypi",
 		GoProxy:   "https://proxy.golang.org",
+		Maven:     "https://repo1.maven.org/maven2",
 		UserAgent: "sentry-protocol-guard",
 	}
 }

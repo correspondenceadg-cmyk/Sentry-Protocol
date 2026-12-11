@@ -25,10 +25,15 @@ type GoFetcher interface {
 	GoModule(ctx context.Context, name string) (registry.GoModule, error)
 }
 
+type MavenFetcher interface {
+	MavenArtifact(ctx context.Context, name string) (registry.MavenArtifact, error)
+}
+
 type Options struct {
 	Fetcher      Fetcher
 	Pypi         PypiFetcher
 	Go           GoFetcher
+	Maven        MavenFetcher
 	Base         *manifest.Manifest
 	Head         *manifest.Manifest
 	AgeDays      int
@@ -45,7 +50,7 @@ type Result struct {
 }
 
 func Audit(ctx context.Context, o Options) Result {
-	if o.Head == nil || (o.Fetcher == nil && o.Pypi == nil && o.Go == nil) {
+	if o.Head == nil || (o.Fetcher == nil && o.Pypi == nil && o.Go == nil && o.Maven == nil) {
 		return Result{Verdict: score.Pass}
 	}
 	if o.Now.IsZero() {
@@ -75,6 +80,10 @@ func Audit(ctx context.Context, o Options) Result {
 		}
 		if c.Ecosystem == manifest.Go {
 			auditGoDep(ctx, c, o, &sigs, &rows, &warns)
+			continue
+		}
+		if c.Ecosystem == manifest.Maven {
+			auditMavenDep(ctx, c, o, &sigs, &rows, &warns)
 			continue
 		}
 
@@ -196,5 +205,25 @@ func auditGoDep(ctx context.Context, c manifest.Change, o Options, sigs *[]score
 		s := score.Signal{Code: "AGE", Severity: score.SeverityHigh, Evidence: fmt.Sprintf("first released %s", mod.Created.Format("2006-01-02"))}
 		*sigs = append(*sigs, s)
 		*rows = append(*rows, report.Row{Package: c.Name, Change: string(c.Op), Severity: s.Severity.String(), Signal: s.Code, Evidence: s.Evidence})
+	}
+}
+
+func auditMavenDep(ctx context.Context, c manifest.Change, o Options, sigs *[]score.Signal, rows *[]report.Row, warns *[]string) {
+	if o.Maven == nil {
+		*warns = append(*warns, fmt.Sprintf("%s skipped: no Maven fetcher", c.Name))
+		return
+	}
+	_, err := o.Maven.MavenArtifact(ctx, c.Name)
+	switch {
+	case err == registry.ErrInvalidName:
+		*warns = append(*warns, fmt.Sprintf("%s skipped: invalid coordinate", c.Name))
+		return
+	case err == registry.ErrNotFound:
+		s := score.Signal{Code: "EXISTS", Severity: score.SeverityCritical, Evidence: "artifact not found on Maven Central"}
+		*sigs = append(*sigs, s)
+		*rows = append(*rows, report.Row{Package: c.Name, Change: string(c.Op), Severity: s.Severity.String(), Signal: s.Code, Evidence: s.Evidence})
+		return
+	case err != nil:
+		*warns = append(*warns, fmt.Sprintf("%s skipped: maven error: %v", c.Name, err))
 	}
 }

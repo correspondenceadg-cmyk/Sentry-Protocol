@@ -104,6 +104,8 @@ func runAudit(args []string) error {
 		opts.Pypi = rc
 	case hm != nil && hm.Ecosystem == manifest.Go:
 		opts.Go = rc
+	case hm != nil && hm.Ecosystem == manifest.Maven:
+		opts.Maven = rc
 	default:
 		opts.Fetcher = rc
 	}
@@ -140,6 +142,8 @@ func parseManifest(path string) (*manifest.Manifest, error) {
 		return manifest.ParsePyprojectToml(f, path)
 	case base == "go.mod":
 		return manifest.ParseGoMod(f, path)
+	case base == "pom.xml":
+		return manifest.ParsePomXML(f, path)
 	case strings.HasPrefix(base, "requirements") && strings.HasSuffix(base, ".txt"):
 		return manifest.ParseRequirementsTxt(f, path)
 	default:

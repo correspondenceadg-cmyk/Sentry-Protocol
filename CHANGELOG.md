@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.8.3
+
+- internal/manifest: pom.xml parser, property versions skipped.
+- internal/registry: Maven Central maven-metadata.xml client.
+- guard: Maven branch emits EXISTS. G1 closed: npm, PyPI, Go, Maven.
+
 ## v0.8.2
 
 - internal/manifest: go.mod parser (require blocks and single-line).

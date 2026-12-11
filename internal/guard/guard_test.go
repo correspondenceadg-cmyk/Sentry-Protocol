@@ -167,3 +167,41 @@ func TestAuditGoFailOpen(t *testing.T) {
 		t.Fatal("want a warning")
 	}
 }
+
+type fakeMaven struct {
+	err error
+}
+
+func (f fakeMaven) MavenArtifact(ctx context.Context, name string) (registry.MavenArtifact, error) {
+	return registry.MavenArtifact{Name: name}, f.err
+}
+
+func mavenHead() *manifest.Manifest {
+	return &manifest.Manifest{
+		Path:      "pom.xml",
+		Ecosystem: manifest.Maven,
+		Deps:      []manifest.Dep{{Name: "org.example:lib", Spec: "1.0", Kind: manifest.KindPom, Resolvable: true}},
+	}
+}
+
+func TestAuditMavenNotFound(t *testing.T) {
+	f := fakeMaven{err: registry.ErrNotFound}
+	res := Audit(context.Background(), Options{Maven: f, Head: mavenHead(), Now: time.Now()})
+	if res.Verdict != score.Fail {
+		t.Fatalf("verdict = %s, want FAIL", res.Verdict)
+	}
+	if len(res.Rows) == 0 || res.Rows[0].Signal != "EXISTS" {
+		t.Fatalf("rows = %+v", res.Rows)
+	}
+}
+
+func TestAuditMavenFailOpen(t *testing.T) {
+	f := fakeMaven{err: errors.New("central down")}
+	res := Audit(context.Background(), Options{Maven: f, Head: mavenHead(), Now: time.Now()})
+	if res.Verdict != score.Pass {
+		t.Fatalf("verdict = %s, want PASS", res.Verdict)
+	}
+	if len(res.Warnings) == 0 {
+		t.Fatal("want a warning")
+	}
+}
